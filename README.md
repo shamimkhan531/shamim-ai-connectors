@@ -1,13 +1,15 @@
 # shamim-ai-connectors
 
-MCP connector project for Binance Futures public market data, Gmail, and Google Calendar.
+MCP connector project for Binance USDⓈ-M Futures, Gmail, and Google Calendar.
 
 ## Current status
 
-- Binance USDⓈ-M Futures: initial read-only ticker tool for BTCUSDT and ETHUSDT.
-- Gmail: planned; Google OAuth and least-privilege scopes are not configured yet.
-- Google Calendar: planned; Google OAuth and least-privilege scopes are not configured yet.
-- No order placement, withdrawals, email sending, or calendar modifications are enabled.
+- Binance public market data: read-only ticker tool for BTCUSDT and ETHUSDT.
+- Binance authenticated account check: signed read-only Account Information V3 tool.
+- Binance live order execution: NOT implemented; no orders can be placed.
+- Continuous autonomous strategy worker: NOT implemented.
+- Gmail and Google Calendar: planned; OAuth and scopes are not configured.
+- No email sending, calendar modifications, transfers, or withdrawals are enabled.
 
 ## Local run
 
@@ -27,6 +29,13 @@ The MCP Streamable HTTP endpoint is `/mcp`.
 - Start command: `python server.py`
 - Environment: Render provides `PORT`; the app binds to `0.0.0.0`.
 
-## Safety
+Optional environment variables for the read-only account check:
 
-This first version uses public Binance market data only. It does not request API keys and cannot trade or withdraw funds. Do not add secrets to GitHub.
+- `BINANCE_API_KEY`
+- `BINANCE_API_SECRET`
+
+Set these only in Render's Environment settings, never in GitHub or chat. Use a Binance API key with Futures read permission only for this stage; keep trading and withdrawals permissions disabled.
+
+## Safety boundary
+
+The current implementation can read public ticker data and, when credentials are configured, query account information. It cannot place, modify, or cancel orders. Live trading is disabled and no live order has been placed. A separate monitored worker is still required for continuous autonomous trading.
