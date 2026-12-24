@@ -5,6 +5,7 @@ The requested deployment target is Binance USDⓈ-M Futures live trading only. D
 ## Current implementation status
 
 - Public market-data MCP tool: implemented in `server.py`.
+- Signed read-only account status tool: implemented in `server.py` using Binance USER_DATA `/fapi/v3/account`.
 - Live order execution: NOT implemented.
 - Continuous autonomous strategy worker: NOT implemented.
 - API credentials: NOT configured.
@@ -12,19 +13,18 @@ The requested deployment target is Binance USDⓈ-M Futures live trading only. D
 
 ## Required before enabling live execution
 
-1. Implement authenticated Binance Futures REST requests with timestamp/recvWindow validation and HMAC signing.
-2. Implement exchange metadata checks (symbol filters, quantity step, tick size, minimum notional).
-3. Implement account/position/order reconciliation before any new order.
-4. Implement INR-to-USDT conversion and conservative sizing so stop-loss risk is at most INR 800, including a fee/slippage buffer.
-5. Enforce a hard daily loss ceiling of INR 1,500, max 20x leverage, BTCUSDT/ETHUSDT allowlist, one position per symbol, and mandatory protective exits.
-6. Add kill switch, stale-data rejection, duplicate-order prevention, and audit logs.
-7. Configure Binance API key with Futures trading only and withdrawals disabled. Store secrets only in Render environment variables.
-8. Keep live execution disabled until the implementation has been independently reviewed and the user explicitly enables it in Render.
+1. Implement exchange metadata checks (symbol filters, quantity step, tick size, minimum notional).
+2. Implement robust account/position/order reconciliation before any new order.
+3. Implement and validate INR-to-USDT conversion and conservative sizing so stop-loss risk is at most INR 800, including a fee/slippage buffer.
+4. Enforce a hard daily loss ceiling of INR 1,500, max 20x leverage, BTCUSDT/ETHUSDT allowlist, one position per symbol, and verified protective exits.
+5. Add kill switch, stale-data rejection, duplicate-order prevention, and audit logs.
+6. Add independent code review and deployment monitoring.
+7. Only then consider a separately reviewed order-execution component; keep it disabled until explicit user enablement.
 
 ## Environment variables (names only; never commit values)
 
-- `BINANCE_API_KEY`
-- `BINANCE_API_SECRET`
+- `BINANCE_API_KEY` (read-only key for current account-status feature)
+- `BINANCE_API_SECRET` (store only in Render; never share in chat)
 - `LIVE_TRADING_ENABLED` (must remain `false` until all safeguards are implemented and verified)
 - `MAX_LEVERAGE` (20)
 - `MAX_TRADE_RISK_INR` (800)
