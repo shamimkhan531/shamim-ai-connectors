@@ -30,7 +30,8 @@ A trade signal must not be generated from an unconfirmed wick or while price is 
 - Include a kill switch, stale-data rejection, duplicate-order prevention, and account/position reconciliation before any future execution capability is enabled.
 
 ## Current implementation boundary
-- Public ticker retrieval is read-only.
+- Public ticker and market snapshot retrieval (1h/15m candles, open interest, funding, mark price, book ticker, and exchange filters) are read-only.
+- Risk sizing preview is implemented and does not submit orders.
 - Signed account status retrieval is read-only and requires BINANCE_API_KEY and BINANCE_API_SECRET.
 - No order placement, cancellation, leverage changes, transfers, or withdrawals are implemented.
 - An MCP endpoint alone does not run a continuous unattended strategy loop. Continuous automation requires a separately deployed scheduler/worker with monitoring, restart handling, alerting, and a verified operational design. Do not claim unattended trading is active until those components are implemented and verified.
