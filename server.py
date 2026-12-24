@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import time
 import os
+from decimal import Decimal
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -10,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from mcp.server.fastmcp import FastMCP
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
+from risk_engine import TradePlan, RiskRejected, calculate_trade_plan
 import uvicorn
 
 mcp = FastMCP(
@@ -24,7 +26,7 @@ BINANCE_FUTURES_API = "https://fapi.binance.com"
 ALLOWED_SYMBOLS = {"BTCUSDT", "ETHUSDT"}
 
 
-def _binance_public_get(path: str, params: dict | None = None) -> dict:
+def _binance_public_get(path: str, params: dict | None = None) -> dict | list:
     query = urlencode(params or {})
     url = f"{BINANCE_FUTURES_API}{path}" + (f"?{query}" if query else "")
     request = Request(url, headers={"User-Agent": "Shamim-AI-Connectors/0.2"})
@@ -100,6 +102,119 @@ def get_futures_account_status() -> dict:
         "total_unrealized_profit_usdt": data.get("totalUnrealizedProfit"),
         "allowed_symbol_positions": positions,
         "permission_scope": "read-only USER_DATA endpoint; cannot place orders",
+    }
+
+
+@mcp.tool()
+def get_futures_market_snapshot(symbol: str = "BTCUSDT") -> dict:
+    """Fetch public BTCUSDT/ETHUSDT USDⓈ-M data for strategy review; read-only, no orders."""
+    symbol = symbol.upper().strip()
+    if symbol not in ALLOWED_SYMBOLS:
+        raise ValueError("Only BTCUSDT and ETHUSDT are supported.")
+
+    one_hour = _binance_public_get("/fapi/v1/klines", {
+        "symbol": symbol, "interval": "1h", "limit": 30
+    })
+    fifteen_min = _binance_public_get("/fapi/v1/klines", {
+        "symbol": symbol, "interval": "15m", "limit": 30
+    })
+    open_interest = _binance_public_get("/fapi/v1/openInterest", {"symbol": symbol})
+    premium = _binance_public_get("/fapi/v1/premiumIndex", {"symbol": symbol})
+    book = _binance_public_get("/fapi/v1/ticker/bookTicker", {"symbol": symbol})
+    exchange_info = _binance_public_get("/fapi/v1/exchangeInfo")
+    symbol_info = next(
+        (item for item in exchange_info.get("symbols", []) if item.get("symbol") == symbol),
+        None,
+    )
+    if not symbol_info:
+        raise RuntimeError(f"Exchange metadata unavailable for {symbol}.")
+
+    filters = {}
+    for item in symbol_info.get("filters", []):
+        if item.get("filterType") in {"LOT_SIZE", "PRICE_FILTER", "MIN_NOTIONAL", "NOTIONAL"}:
+            filters[item.get("filterType")] = item
+
+    def candle(row):
+        return {
+            "open_time": row[0],
+            "open": row[1],
+            "high": row[2],
+            "low": row[3],
+            "close": row[4],
+            "base_volume": row[5],
+            "close_time": row[6],
+            "quote_volume": row[7],
+            "trade_count": row[8],
+            "taker_buy_base_volume": row[9],
+            "taker_buy_quote_volume": row[10],
+        }
+
+    return {
+        "symbol": symbol,
+        "retrieved_at_ms": int(time.time() * 1000),
+        "one_hour_candles": [candle(row) for row in one_hour],
+        "fifteen_minute_candles": [candle(row) for row in fifteen_min],
+        "open_interest": open_interest,
+        "funding_and_mark_price": {
+            "last_funding_rate": premium.get("lastFundingRate"),
+            "next_funding_time": premium.get("nextFundingTime"),
+            "mark_price": premium.get("markPrice"),
+            "index_price": premium.get("indexPrice"),
+        },
+        "best_bid_ask": book,
+        "exchange_filters": filters,
+        "source": "Binance USDⓈ-M public endpoints",
+        "read_only": True,
+        "trading_enabled": False,
+    }
+
+
+@mcp.tool()
+def calculate_futures_risk_preview(
+    symbol: str,
+    side: str,
+    entry_price: str,
+    stop_price: str,
+    take_profit_price: str,
+    usdt_inr: str,
+    quantity_step: str,
+    leverage: str,
+    daily_loss_inr: str = "0",
+) -> dict:
+    """Calculate a BTC/ETH Futures position size under INR risk limits. Preview only; never places an order."""
+    try:
+        plan = TradePlan(
+            symbol=symbol.upper().strip(),
+            side=side.upper().strip(),
+            entry_price=Decimal(entry_price),
+            stop_price=Decimal(stop_price),
+            take_profit_price=Decimal(take_profit_price),
+            usdt_inr=Decimal(usdt_inr),
+            quantity_step=Decimal(quantity_step),
+            leverage=Decimal(leverage),
+            daily_loss_inr=Decimal(daily_loss_inr),
+        )
+        result = calculate_trade_plan(plan)
+    except (ArithmeticError, ValueError) as exc:
+        if isinstance(exc, RiskRejected):
+            raise
+        raise ValueError(f"Invalid risk input: {exc}") from exc
+
+    return {
+        "symbol": result.symbol,
+        "side": result.side,
+        "quantity": str(result.quantity),
+        "notional_usdt": str(result.notional_usdt),
+        "estimated_isolated_margin_usdt": str(result.isolated_margin_usdt),
+        "planned_loss_inr_including_buffer": str(result.planned_loss_inr_including_buffer),
+        "reward_risk_ratio": str(result.reward_risk_ratio),
+        "leverage_ceiling": str(result.leverage),
+        "risk_limits": {
+            "max_per_trade_inr": "800",
+            "max_daily_loss_inr": "1500",
+            "max_leverage": "20",
+        },
+        "execution": "PREVIEW_ONLY_NO_ORDER_SENT",
     }
 
 
