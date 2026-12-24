@@ -4,7 +4,9 @@ The requested deployment target is Binance USDⓈ-M Futures live trading only. D
 
 ## Current implementation status
 
-- Public market-data MCP tool: implemented in `server.py`.
+- Public 24-hour ticker MCP tool: implemented in `server.py`.
+- Read-only 1h/15m candles, open interest, funding/mark price, best bid/ask, and exchange-filter snapshot tool: implemented in `server.py`.
+- Risk sizing preview MCP tool using `risk_engine.py`: implemented; preview only, no order submission.
 - Signed read-only account status tool: implemented in `server.py` using Binance USER_DATA `/fapi/v3/account`.
 - Live order execution: NOT implemented.
 - Continuous autonomous strategy worker: NOT implemented.
@@ -13,7 +15,7 @@ The requested deployment target is Binance USDⓈ-M Futures live trading only. D
 
 ## Required before enabling live execution
 
-1. Implement exchange metadata checks (symbol filters, quantity step, tick size, minimum notional).
+1. Validate market-snapshot parsing and use exchange symbol filters for quantity step, tick size, and minimum notional checks in the execution preflight.
 2. Implement robust account/position/order reconciliation before any new order.
 3. Implement and validate INR-to-USDT conversion and conservative sizing so stop-loss risk is at most INR 800, including a fee/slippage buffer.
 4. Enforce a hard daily loss ceiling of INR 1,500, max 20x leverage, BTCUSDT/ETHUSDT allowlist, one position per symbol, and verified protective exits.
