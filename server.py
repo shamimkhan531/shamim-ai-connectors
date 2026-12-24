@@ -8,6 +8,9 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from mcp.server.fastmcp import FastMCP
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+import uvicorn
 
 mcp = FastMCP(
     "Shamim AI Connectors",
@@ -104,5 +107,28 @@ def get_futures_account_status() -> dict:
     }
 
 
+MUSE_CHALLENGE_TOKEN = "e5e71116bf4575955c6b3205ded10c9edc79b3f7d150fbec0c5fc08dd9094fd6"
+
+
+async def _muse_challenge(request):
+    return PlainTextResponse(
+        "muse-challenge=" + MUSE_CHALLENGE_TOKEN,
+        status_code=200,
+        media_type="text/plain",
+    )
+
+
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    app = mcp.streamable_http_app()
+    app.routes.append(
+        Route(
+            "/.well-known/muse-challenge/" + MUSE_CHALLENGE_TOKEN,
+            _muse_challenge,
+            methods=["GET"],
+        )
+    )
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "10000")),
+    )
